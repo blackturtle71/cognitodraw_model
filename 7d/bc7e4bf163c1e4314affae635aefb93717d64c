@@ -1,0 +1,35 @@
+README.md
+  s_5178f3f8edf4c6::t_3da7aa7c2f51fc 1-151
+requirements.lock
+  s_5178f3f8edf4c6::t_6b681c9cafe29f 1-44
+src/cognitodraw_model/__main__.py
+  s_5178f3f8edf4c6::t_c07646c204eeba 1-6
+src/cognitodraw_model/cli.py
+  s_5178f3f8edf4c6::t_b470d8fde24872 1-60
+src/cognitodraw_model/logic/data.py
+  s_5178f3f8edf4c6::t_134ed26d2ca94f 1-235
+src/cognitodraw_model/logic/model.py
+  s_5178f3f8edf4c6::t_eaf049324ef95c 1-124
+tests/conftest.py
+  s_5178f3f8edf4c6::t_52c26680c19114 1-59
+tests/test_integration/test_workflow.py
+  s_5178f3f8edf4c6::t_e5dff5ea325f36 1-98
+tests/test_unit/test_data.py
+  s_5178f3f8edf4c6::t_87b18b04ff1507 1-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7dbc7e4bf163c1e4314affae635aefb93717d64c",
+  "prompts": {},
+  "sessions": {
+    "s_5178f3f8edf4c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a16468-32e3-7150-b0db-3523c51374bd",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "blackturtle71 <glebosadchiy71@gmail.com>"
+    }
+  }
+}
