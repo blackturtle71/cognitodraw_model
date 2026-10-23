@@ -1,0 +1,52 @@
+[build-system]
+requires = ['setuptools==80.9.0']
+build-backend = 'setuptools.build_meta'
+
+[project]
+name = 'cognitodraw-model'
+version = '0.1.0'
+description = 'Reproducible clock and cube drawing classification experiments'
+requires-python = '>=3.11,<3.13'
+dependencies = [
+    'torch==2.10.0',
+    'torchvision==0.25.0',
+    'numpy==2.4.2',
+    'Pillow==12.2.0',
+    'scipy==1.17.0',
+    'scikit-learn==1.8.0',
+    'joblib==1.5.3',
+    'threadpoolctl==3.6.0',
+]
+
+[project.optional-dependencies]
+dev = ['pytest==8.0.2', 'pytest-mock==3.12.0', 'ruff==0.15.10']
+
+[project.scripts]
+cognitodraw-model = 'cognitodraw_model.cli:main'
+
+[tool.setuptools.packages.find]
+where = ['src']
+exclude = ['*.tests*']
+
+[tool.pytest.ini_options]
+testpaths = ['tests']
+pythonpath = ['src']
+
+[tool.ruff]
+line-length = 100
+target-version = 'py311'
+
+[tool.ruff.lint]
+select = ['E', 'F', 'I']
+
+[tool.ruff.format]
+quote-style = 'single'
+
+[tool.uv.sources]
+torch = { index = 'pytorch-cu128' }
+torchvision = { index = 'pytorch-cu128' }
+
+[[tool.uv.index]]
+name = 'pytorch-cu128'
+url = 'https://download.pytorch.org/whl/cu128'
+explicit = true
