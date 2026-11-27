@@ -149,3 +149,164 @@ Sessions are treated as participants in this export. If future data contains rep
 sessions for the same person, establish a stable participant grouping before evaluation.
 The current sample and comment-derived labels support an exploratory experiment;
 independent participant data and clinical labels are needed to measure disease detection.
+
+## Optional tuned experiments
+
+The original workflow remains the default (`--experiment baseline`). Its classifier code,
+version-1 model format, prepared data, and existing artifacts are retained. Two additional
+profiles live in separate experiment modules:
+
+| Profile | Frozen encoder | Classifier selection |
+| --- | --- | --- |
+| `resnet-tuned` | Existing ResNet-18, 512 pooled features | Nested regularization/PCA search |
+| `dinov2-tuned` | DINOv2 ViT-S/14, 384 normalized class-token features | The same nested search |
+
+No new Python dependencies are required. DINOv2 uses the official inference source at
+commit `85a24602099d397264d5b30461ad7f3bfd726ca1`, the published LVD142M
+`dinov2_vits14_pretrain.pth` weights, and standard PyTorch attention with xFormers disabled.
+It uses the same prepared 224 × 224 PNGs and the official ImageNet normalization, without
+another resize or center crop. Both encoders remain frozen.
+
+Run either profile with a new output directory:
+
+```sh
+.venv/bin/python -m cognitodraw_model evaluate \
+  --experiment resnet-tuned \
+  --data artifacts/prepared --cache artifacts/cache \
+  --baseline-evaluation artifacts/evaluation \
+  --output artifacts/experiments/resnet-tuned/evaluation --device cuda
+
+.venv/bin/python -m cognitodraw_model train \
+  --experiment resnet-tuned \
+  --data artifacts/prepared --cache artifacts/cache \
+  --output artifacts/experiments/resnet-tuned/models --device cuda
+
+.venv/bin/python -m cognitodraw_model evaluate \
+  --experiment dinov2-tuned \
+  --data artifacts/prepared --cache artifacts/cache \
+  --baseline-evaluation artifacts/evaluation \
+  --output artifacts/experiments/dinov2-tuned/evaluation --device cuda
+
+.venv/bin/python -m cognitodraw_model train \
+  --experiment dinov2-tuned \
+  --data artifacts/prepared --cache artifacts/cache \
+  --output artifacts/experiments/dinov2-tuned/models --device cuda
+```
+
+Experimental caches are isolated under `<cache>/<experiment>/`. The tuned ResNet profile
+can read matching baseline features and copy its frozen checkpoint, but does not modify
+the baseline cache. A cached feature matrix is accepted only when dataset, preprocessing,
+encoder/source hashes, architecture, dimensions, normalization, and runtime identities match.
+
+Each outer fold holds out one participant. Within its training participants, deterministic
+stratified cross-validation selects parameters by mean balanced accuracy. Inner folds use
+scikit-learn's default of five splits, reduced to the available minority-class count;
+fewer than two examples per class in an outer training set is an error.
+
+The full search contains:
+
+- The documented `LogisticRegressionCV` default grid of ten logarithmically spaced `C`
+  values between `1e-4` and `1e4`, plus the original classifier's `C=1`.
+- No PCA, or each dimension from one through the minimum numerical rank supported across
+  the inner training folds. Rank uses NumPy's default numerical tolerance.
+- Image scaling followed by optional full-SVD, whitened PCA; metadata scaling is separate.
+  All transformations are fitted on their inner training rows only.
+
+PCA is decomposed once per inner training fold and its leading components reused across
+candidates. This is equivalent to fitting each requested full-SVD PCA prefix independently.
+Regularization candidates reuse those fold-local transformations, never transformations
+fitted on held-out participants. Exact score ties prefer smaller `C`, then fewer image
+dimensions. Nonconvergence fails explicitly instead of silently discarding candidates.
+Experimental candidates and final classifiers use `max_iter=1000` instead of the
+scikit-learn default of 100. The larger budget is validated against the complete nested
+DINOv2 search and final model selection on the current dataset: all 157,922 fits converged,
+with a maximum of 167 iterations. The solver and convergence tolerance are unchanged.
+The budget is recorded as `classifier_max_iter` in search results. A failure to converge
+still stops the run explicitly. Existing baseline classifiers retain their original settings.
+The serial search limits nested BLAS parallelism to one thread for these small matrices.
+
+Combined inputs remain primary. Image-only and metadata-only variants are evaluated
+separately; metadata-only tunes `C` without PCA. The majority baseline is retained.
+No winning encoder or decision threshold is selected from the outer evaluation scores.
+Final training repeats inner selection using all participants and exports the two selected
+combined classifiers. Search is mainly CPU work; the GPU extracts fixed features once.
+
+New evaluation runs retain `metrics.json`, `predictions.csv`, and `report.md`, and add
+`search_results.json` with every candidate, fold score, selection, and inner validation
+indices. Their `evaluation.json` records the experiment and nested evaluation method.
+The optional `--baseline-evaluation` adds a primary-model comparison and `comparison.json`
+only after validating matching dataset, labels, and held-out participants.
+
+New models use manifest schema 2 and include `training_searches.json`, selected parameters,
+encoder identity, and hashes. DINOv2 exports also bundle the pinned inference source and
+license. Prediction detects the profile automatically; an optional `--experiment` verifies
+the requested choice. The existing version-1 baseline models still use their original loader.
+
+```sh
+.venv/bin/python -m cognitodraw_model predict \
+  --models artifacts/experiments/dinov2-tuned/models --task clock \
+  --image path/to/exported.gif --metadata metadata.json --device cpu
+```
+
+The first DINOv2 run downloads its source archive from GitHub and weights from
+`dl.fbaipublicfiles.com`. Offline prediction uses only the exported model directory and
+the existing locked Python environment. For disconnected training, unpack the pinned
+source archive into `<cache>/dinov2-tuned/encoder_source/`, write its exact commit SHA
+to that directory's `REVISION` file, and place the official checkpoint in
+`<cache>/dinov2-tuned/torch_hub/checkpoints/dinov2_vits14_pretrain.pth`.
+
+Source archive:
+`https://github.com/facebookresearch/dinov2/archive/85a24602099d397264d5b30461ad7f3bfd726ca1.zip`
+
+Weights:
+`https://dl.fbaipublicfiles.com/dinov2/dinov2_vits14/dinov2_vits14_pretrain.pth`
+
+New tests cover nested selection, rank limits, fold-local preprocessing, cache isolation,
+backward-compatible dispatch, and offline model relocation. DINOv2 network-free tests
+use a small isolated encoder fixture, not pretrained weights or evidence of task accuracy.
+
+## Offline Android export
+
+The `export-mobile` command converts the saved DINOv2 models for the sibling Flutter app.
+It does not retrain or modify any source model. Install the optional export environment
+with all existing training versions constrained:
+
+```sh
+uv pip install --python .venv/bin/python --link-mode copy -r requirements-mobile.lock
+.venv/bin/python -m cognitodraw_model export-mobile \
+  --models artifacts/experiments/dinov2-tuned/models \
+  --data artifacts/prepared \
+  --gifs data/cognitodraw_gifs_2026-10-22T16-11-44.997616Z \
+  --output artifacts/mobile/dinov2
+```
+
+Use a new output directory for every export. The original GIF directory is required
+because the prepared manifest preserves source hashes, not source filenames. Source
+images are matched by SHA-256. Neither names nor filenames become model features.
+
+The bundle contains a shared FP32 ONNX encoder, two double-precision affine classifier
+heads, the exact preprocessing/resampling contract, source hashes, and the DINOv2 license.
+Scaling and PCA whitening are folded into the classifier heads without changing their
+mathematical decision functions. Metadata order is age, completion time, repeat count,
+female indicator, male indicator. No quantization or threshold tuning is performed.
+
+Export verifies all reference images against the saved full-data Python classifiers.
+It requires byte-identical preprocessing and identical binary labels, and uses the
+standard `torch.testing.assert_close` float32 tolerance for score comparisons. This is
+conversion verification, not a new estimate of predictive accuracy. An incomplete export
+has no valid manifest and must not be installed in the app.
+
+Copy only these runtime assets to the app; do not package participant validation data:
+
+```sh
+mkdir -p ../cognitodraw/assets/models/dinov2
+cp artifacts/mobile/dinov2/encoder.onnx \
+  artifacts/mobile/dinov2/heads.json \
+  artifacts/mobile/dinov2/manifest.json \
+  artifacts/mobile/dinov2/DINOv2-LICENSE \
+  ../cognitodraw/assets/models/dinov2/
+```
+
+The generated `validation/` directory contains local RGB, preprocessed RGB, float32
+embedding references, and a score report for Kotlin/Android parity tests. It stays out
+of the application bundle and source control. See the app README for Android test commands.
